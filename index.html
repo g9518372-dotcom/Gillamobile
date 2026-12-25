@@ -1,0 +1,182 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Банановая погоня</title>
+<meta name="claude:search" content="Мобильная игра-догонялки: обезьянки убегают от монстров на четырёх картах против ботов. Есть магазин с аксессуарами, следами и монстрами.">
+<style>
+:root{color-scheme:light dark;--bg:#dff3e4;--fg:#14302b;--card:#fff;--a:#ffcf33;box-sizing:border-box;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10231f;--fg:#e8fff2;--card:#1d3a33}}
+:root[data-theme=dark]{--bg:#10231f;--fg:#e8fff2;--card:#1d3a33}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:16px system-ui,sans-serif;text-align:center;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+#ui{height:100%;overflow:auto;padding:12px;box-sizing:border-box}
+button{font:700 16px system-ui,sans-serif;border:0;border-radius:14px;padding:12px 18px;margin:4px;background:var(--card);color:var(--fg);box-shadow:0 3px 0 #0004}
+.big{background:var(--a);color:#222;font-size:22px;width:80%}
+.g{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}.g button{font-size:13px;padding:8px}.g i{display:block;font-size:28px;font-style:normal}
+canvas{display:block;margin:auto;max-width:100%}
+#game{display:none;position:fixed;inset:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);touch-action:none}
+#c{width:100%;height:100%}
+#hud{position:absolute;top:8px;left:0;right:0;font-weight:700;color:#fff;text-shadow:0 1px 3px #000}
+#acts{position:absolute;right:10px;bottom:20px;display:flex;flex-direction:column}
+html:root:root{color-scheme:dark;--bg:#0c1c3a;--fg:#fff;--card:#1d6b47;--a:#ffcf4d}
+#ui{background:radial-gradient(#fff 2px,transparent 3px) 0 0/90px 110px,radial-gradient(#fff9 1.5px,transparent 2px) 40px 50px/70px 90px,linear-gradient(#0c1c3a,#28406e);animation:snow 9s linear infinite}
+#ui::before{content:"";display:block;height:16px;margin:-6px 0 4px;background:radial-gradient(circle,#ff4d4d 6px,#0000 7px) 0 0/96px 16px,radial-gradient(circle,#ffd23f 6px,#0000 7px) 32px 0/96px 16px,radial-gradient(circle,#4de38a 6px,#0000 7px) 64px 0/96px 16px}
+@keyframes snow{to{background-position:0 990px,40px 860px,0 0}}@media(prefers-reduced-motion:reduce){#ui{animation:none}}
+h1,h2{font-family:Georgia,serif;color:#ffcf4d;text-shadow:0 3px 0 #b3202a}button{border:2px solid #ffe9a8}.big{background:#c92a35;color:#fff}
+input{font:16px system-ui;padding:10px;border-radius:10px;border:2px solid #ffcf4d;user-select:text;-webkit-user-select:text;max-width:60%;background:#fff;color:#111}
+#chat{display:none;position:fixed;left:8px;top:calc(env(safe-area-inset-top) + 34px);width:min(70%,300px);text-align:left;z-index:5;color:#fff}
+#log{background:#0009;border-radius:10px;padding:4px 8px;font-size:14px;max-height:110px;overflow:auto}
+</style></head><body>
+<div id="ui"></div>
+<div id="chat"><button id="ct">💬 Чат</button><div id="cb" hidden><div id="log"></div><input id="msg" maxlength="80" placeholder="Написать"><button id="send">➤</button></div></div>
+<div id="game"><canvas id="c"></canvas><div id="hud"></div><div id="acts"></div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const $=i=>document.getElementById(i),R=n=>Math.random()*n|0;
+let S={coins:300,own:[],acc:null,trail:null,mon:'Жуть'};
+try{Object.assign(S,JSON.parse(localStorage.bp||'{}'))}catch(e){}
+const save=()=>{try{localStorage.bp=JSON.stringify(S)}catch(e){}};
+const em='🎩 👑 🧢 🎓 ⛑️ 👒 🕶️ 👓 🎀 🎧 🌸 🍌 🍕 ⭐ 🔥 ❄️ 🦋 🍄 💎 🎈 🪖 🥽 🧣 🌈 ⚡'.split(' '),tn=['обычный','золотой','неоновый','лунный'],tc=['','#ffd000','#39ff9a','#9db8ff'];
+const ACC=[];em.forEach(e=>tn.forEach((t,i)=>ACC.push({id:e+i,e,n:t,c:tc[i],p:30+i*30})));
+const TR=[['Листья','#4caf50'],['Огонь','#ff5722'],['Лёд','#4fc3f7'],['Звёзды','#ffeb3b'],['Сирень','#ba68c8'],['Розовый','#ff6fae']].map(a=>({id:a[0],n:a[0],c:a[1],e:'✨',p:100}));
+const MON=[['Жуть','#7b3fb5',0],['Мохнач','#c0392b',200],['Тиношка','#2e7d52',300],['Ледыш','#2b7bb9',400],['Уголёк','#333',500]].map(a=>({id:a[0],n:a[0],c:a[1],e:'👾',p:a[2]}));
+const MAPS=[['Джунгли','#3f8f4a','#245c2d'],['Пещера','#5d5668','#37313f'],['Снежный пик','#cfe8f3','#7aa6bd'],['Пустыня','#e3bd72','#a87838']];
+
+function hero(x,px,py,r,a,arms=2,head=1){
+ x.save();x.translate(px,py);x.lineCap='round';x.strokeStyle='#8a4f2a';x.lineWidth=r*.4;
+ [-1,1].forEach((s,i)=>{x.strokeStyle=i<arms?'#8a4f2a':'#8fe4ff';x.beginPath();x.moveTo(s*r*.6,0);x.lineTo(s*r*1.5,r*.6);x.stroke()});
+ const o=(c,a,b,d)=>{x.fillStyle=c;x.beginPath();x.arc(a*r,b*r,d*r,0,7);x.fill()};
+ o('#8a4f2a',0,.2,.8);o('#8a4f2a',-.75,-.7,.35);o('#8a4f2a',.75,-.7,.35);o('#8a4f2a',0,-.55,.8);o('#f2c89b',0,-.4,.55);o('#222',-.22,-.55,.11);o('#222',.22,-.55,.11);
+ if(!head){x.globalAlpha=.7;o('#8fe4ff',0,-.55,1)}
+ if(a){x.globalAlpha=1;x.font=r+'px serif';x.textAlign='center';if(a.c){x.shadowColor=a.c;x.shadowBlur=12}x.fillText(a.e,0,-r*1.15)}
+ x.restore()}
+function beast(x,px,py,r,c){x.fillStyle=c;x.beginPath();x.arc(px,py,r,0,7);x.moveTo(px-r,py);x.lineTo(px-r*.8,py-r*1.5);x.lineTo(px-r*.2,py-r*.8);x.moveTo(px+r,py);x.lineTo(px+r*.8,py-r*1.5);x.lineTo(px+r*.2,py-r*.8);x.fill();x.fillStyle='#ff0';for(const s of[-1,1]){x.beginPath();x.arc(px+s*r*.35,py-r*.2,r*.17,0,7);x.fill()}}
+
+const SKY=[['День','#87ceeb'],['Закат','#ff8a5c'],['Ночь','#0b1033'],['Розовое','#ffb6d9'],['Космос','#1a0433']];
+function sky(){S.sky=((S.sky||0)+1)%SKY.length;save()}
+function setSky(){scene.background=S.sky==-1&&S.img?new THREE.TextureLoader().load(S.img):new THREE.Color((SKY[S.sky||0]||SKY[0])[1])}
+function pick(){const i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=()=>{const f=i.files[0];if(!f)return;const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const k=document.createElement('canvas');k.width=1024;k.height=1024;k.getContext('2d').drawImage(im,0,0,1024,1024);S.img=k.toDataURL('image/jpeg',.7);S.sky=-1;save();URL.revokeObjectURL(u);menu('Небо из галереи поставлено!')};im.src=u};i.click()}
+let view='',lobby=null,room=null,srv=0,lastRn=0;
+if(window.claude&&claude.use)claude.use('room').then(r=>{lobby=r;if(r)r.onPeers(()=>{if(view=='list')servers()})}).catch(()=>{});
+let sname='',code='',seen={};
+function servers(){if(!lobby){const u=screen('<h2>Серверы</h2><p>Онлайн сейчас недоступен. Открой игру, войдя в Claude, с доступом от её автора.</p>');u.append(btn('Обновить',servers),btn('Назад',()=>menu()));return}
+ const typed=$('nm')?$('nm').value:'',u=screen('<h2>Серверы игроков</h2><input id="nm" maxlength="20" placeholder="Название сервера">');view='list';$('nm').value=typed;
+ u.append(btn('Создать',()=>join('s'+Date.now().toString(36),$('nm').value.trim()||'Новогодний сервер'),'big'));
+ const list={};for(const p of lobby.peers()){const q=p.presence;if(typeof q.srv=='string'){const l=list[q.srv]=list[q.srv]||{name:String(q.sname).slice(0,20),n:0};l.n++}}
+ for(const id in list){const b=btn('',()=>join(id,list[id].name),'big');b.textContent=`${list[id].name} (${list[id].n}). Войти`;u.append(b)}
+ if(!Object.keys(list).length){const p=document.createElement('p');p.textContent='Серверов пока нет. Создай первый!';u.append(p)}u.append(btn('Назад',()=>menu()))}
+function say(who,t){const d=document.createElement('div');d.textContent=who+': '+t;$('log').append(d);$('log').scrollTop=1e5}
+const nick=p=>p.sameTab?'Ты':'Игрок '+p.peer.slice(0,3);
+function hear(){for(const p of room.peers()){const m=p.presence.say;if(p.kind=='viewer'&&m&&seen[p.peer]!==m.i){seen[p.peer]=m.i;say(nick(p),String(m.t).slice(0,80))}}}
+$('ct').onclick=()=>$('cb').hidden=!$('cb').hidden;
+$('send').onclick=()=>{const t=$('msg').value.trim();if(t&&room){room.presence({say:{i:Date.now(),t}});$('msg').value=''}};
+const humans=()=>room.peers().filter(p=>p.kind=='viewer'&&p.presence.t).sort((a,b)=>a.presence.t-b.presence.t);
+async function join(n,name){view='';try{room=await lobby.join(n)}catch(e){return menu('Не удалось подключиться.')}code=n;sname=name;lobby.presence({srv:n,sname:name});$('log').textContent='';seen={};$('chat').style.display='block';
+ await room.presence({t:Date.now(),acc:S.acc,trail:S.trail,skin:S.mon,round:null,rn:0,grab:null,dmg:null});room.onPeers(()=>{hear();check();if(view=='room')wait()});wait()}
+function leave(){if(room){room.leave();room=null;lobby.presence({srv:null,sname:null})}$('chat').style.display='none';menu()}
+function wait(msg=''){const h=humans(),host=h[0]&&h[0].sameTab,u=screen(`<h2></h2><p>${msg}</p><p>Игроков: ${h.length}</p><p>${h.length<2?'Ждём ещё хотя бы одного человека.':host?'':'Ждём, пока первый игрок начнёт раунд.'}</p>`);view='room';u.querySelector('h2').textContent=sname;
+ if(host&&h.length>1)u.append(btn('Начать раунд',()=>{const ids=humans().slice(0,8).map(p=>p.peer);room.presence({round:{n:Date.now(),map:R(4),mon:ids[R(ids.length)],ids}});check()},'big'));u.append(btn('Выйти с сервера',leave))}
+function check(){if(!room||G)return;const h=humans()[0],r=h&&h.presence.round,my=room.peers().find(p=>p.sameTab);
+ if(r&&r.n!==lastRn&&Array.isArray(r.ids)&&my&&r.ids.includes(my.peer)&&r.ids.includes(r.mon)){lastRn=r.n;start(r.map&3,r.mon==my.peer,r,my.peer)}}
+function netSync(){const P=G.P,me=G.me,m=P[0],all=room.peers(),get=id=>(all.find(p=>p.peer==id)||{}).presence;
+ const mp=m.me?null:get(m.id),live=mp&&mp.rn===G.rn?mp:null;
+ for(const p of P){if(!p.me){const q=get(p.id);if(!q){p.head=0;p.gone=1;p.g&&(p.g.visible=false);continue}if(q.rn===G.rn){p.x=+q.x||p.x;p.y=+q.y||p.y}p.acc=q.acc;p.trail=q.trail}
+  if(!p.mon&&!m.me&&live){const d=(live.dmg||{})[p.id]||[0,0],arms=2-d[0],head=d[1]?0:1;if(arms<p.arms||head<p.head)splat(p);p.arms=arms;p.head=head;const h=live.grab===p.id;if(p.held&&!h)p.safe=2.5;p.held=h;
+   if(h&&p.me){const a=+live.yaw||0;p.x=m.x+Math.sin(a)*45;p.y=m.y+Math.cos(a)*45}}}
+ room.presence({rn:G.rn,x:Math.round(me.x),y:Math.round(me.y),yaw:+G.yaw.toFixed(2),grab:G.grab?G.grab.p.id:null,dmg:me.mon?G.dmg:null})}
+const N=1500,CX=5000,HOLES=[[[300,400],[CX+60,60]],[[1200,400],[CX+640,60]],[[750,1100],[CX+350,640]]];
+const lim=(x,y)=>x>3000?[CX+20,CX+680,20,680]:[20,N-20,20,N-20];
+function hole(p){if(p.tp>0)return;for(const[a,b]of HOLES)for(const[f,t]of[[a,b],[b,a]])if(Math.hypot(p.x-f[0],p.y-f[1])<35){p.x=t[0];p.y=t[1];p.tp=2.5;p.ox=null;p.tr=[];return}}
+function blocked(a,b){const l=lim(a);return a<l[0]||a>l[1]||b<l[2]||b>l[3]||G.walls.some(w=>a>w[0]-18&&a<w[0]+w[2]+18&&b>w[1]-18&&b<w[1]+w[3]+18)}
+function bot(p,dt,m,mk){if((p.think=(p.think||0)-dt)<=0){p.think=.25;let want;
+  if(p.mon){const t=mk.filter(q=>q.head&&!q.held&&q.safe<=0).sort((a,b)=>Math.hypot(a.x-p.x,a.y-p.y)-Math.hypot(b.x-p.x,b.y-p.y))[0];want=t?Math.atan2(t.y-p.y,t.x-p.x):p.dir||0}
+  else if(Math.hypot(p.x-m.x,p.y-m.y)<300)want=Math.atan2(p.y-m.y,p.x-m.x);else want=p.w=(p.w??Math.random()*6)+(Math.random()-.5)*.6;
+  let best=-9;for(let i=0;i<16;i++){const a=i*Math.PI/8;if([20,45,70].some(d=>blocked(p.x+Math.cos(a)*d,p.y+Math.sin(a)*d)))continue;const v=Math.cos(a-want)+.4*Math.cos(a-(p.dir??want));if(v>best){best=v;p.go=a}}
+  p.dir=p.go??want;if(!p.mon)p.w=p.dir}
+ return[Math.cos(p.dir),Math.sin(p.dir)]}
+const btn=(t,f,cls='')=>{const b=document.createElement('button');b.innerHTML=t;b.className=cls;b.onclick=f;return b};
+function screen(h){$('game').style.display='none';$('ui').style.display='block';$('ui').innerHTML=h;view='';return $('ui')}
+function menu(msg=''){const u=screen(`<h1>🎄 Банановая погоня 🎄</h1><p>🍌 ${S.coins}</p><canvas id="m" width="260" height="200"></canvas><p>${msg}</p>`);
+ hero($('m').getContext('2d'),130,120,55,ACC.find(a=>a.id==S.acc));
+ u.append(btn('Играть',mode,'big'),btn('Небо: '+(SKY[S.sky||0]||['своё'])[0],()=>{sky();menu()}),btn('Небо из галереи',pick),btn('Магазин',()=>shop(0),'big'))}
+function shop(t){const u=screen(`<h2>Магазин 🍌 ${S.coins}</h2>`),list=[ACC,TR,MON][t],k=['acc','trail','mon'][t];
+ ['Аксессуары','Следы','Монстры'].forEach((n,i)=>u.append(btn(n,()=>shop(i))));
+ u.append(btn('Назад',()=>menu()));const g=document.createElement('div');g.className='g';u.append(g);
+ list.forEach(it=>{const has=it.p==0||S.own.includes(it.id);g.append(btn(`<i style="text-shadow:0 0 8px ${it.c}">${it.e}</i><span style="border-bottom:4px solid ${it.c||'transparent'}">${it.n}</span><br>${S[k]==it.id?'✅ надето':has?'надеть':'🍌'+it.p}`,()=>{
+  if(!has){if(S.coins<it.p)return;S.coins-=it.p;S.own.push(it.id)}S[k]=it.id;save();const y=u.scrollTop;shop(t);u.scrollTop=y}))})}
+function mode(){const u=screen('<h2>С кем играть?</h2>');u.append(btn('С ботами',spin,'big'),btn('С игроками',servers,'big'),btn('Назад',()=>menu()))}
+function spin(){const u=screen('<h2>Выбираем карту…</h2><h1 id="mn"></h1>'),end=R(4);let i=0;
+ (function tick(){if(!$('mn'))return;const m=MAPS[i%4];$('mn').textContent=m[0];$('mn').style.color=m[1];
+  if(i<16+end){i++;setTimeout(tick,60+i*8)}else{const mon=Math.random()<.35;const p=document.createElement('p');p.textContent=mon?'Ты монстр! Поймай всех за 2 минуты.':'Ты обезьяна! Убегай 60 секунд.';u.append(p);setTimeout(()=>start(end,mon),1800)}})()}
+
+let G,stick=null;const c=$('c');let ren,scene,cam,DG;
+const mat=c=>new THREE.MeshLambertMaterial({color:c});
+function add(par,geo,c,px,py,pz){const m=new THREE.Mesh(geo,mat(c));m.position.set(px,py,pz);par.add(m);return m}
+const ball=r=>new THREE.SphereGeometry(r,14,10),box=(a,b,d)=>new THREE.BoxGeometry(a,b,d),cone=(r,h)=>new THREE.ConeGeometry(r,h,8);
+function model(p){const g=new THREE.Group(),b='#8a4f2a';
+ if(p.mon){const col=(MON.find(q=>q.id===p.skin)||MON[0]).c;add(g,ball(24),col,0,30,0);for(const s of[-1,1]){add(g,cone(7,22),col,s*14,57,0);add(g,ball(5),'#ffee00',s*9,36,21);add(g,box(9,30,9),col,s*24,20,0)}}
+ else{add(g,ball(14),b,0,18,0);p.hm=add(g,ball(13),b,0,39,0);add(p.hm,ball(9),'#f2c89b',0,-1,7);for(const s of[-1,1]){add(p.hm,ball(5),b,s*12,8,0);add(p.hm,ball(2),'#222',s*4,2,15)}
+  p.am=[-1,1].map(s=>{const a=add(g,box(7,26,7),b,s*18,16,0);a.rotation.z=s*.6;return a});
+  p.st=[-1,1].map(s=>{const m=add(g,ball(6),'#8e2de2',s*13,23,0);m.visible=false;return m});
+  const a=ACC.find(q=>q.id===p.acc);if(a){const k=document.createElement('canvas');k.width=k.height=64;const t=k.getContext('2d');t.font='48px serif';t.textAlign='center';t.shadowColor=a.c;t.shadowBlur=12;t.fillText(a.e,32,50);const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(k)}));sp.scale.set(26,26,1);sp.position.y=62;g.add(sp)}}
+ if(p.me){add(g,cone(6,12),'#ffffff',0,86,0).rotation.x=Math.PI;if(p.mon){const r=add(g,new THREE.TorusGeometry(130,1.5,6,48),'#ffffff',0,2,0);r.rotation.x=Math.PI/2}}
+ p.g=g;scene.add(g)}
+function world(){DG=DG||ball(4);ren=ren||new THREE.WebGLRenderer({canvas:c,antialias:true});ren.setPixelRatio(Math.min(2,devicePixelRatio));ren.setSize(c.clientWidth,c.clientHeight,false);
+ const M=MAPS[G.mi];scene=new THREE.Scene();setSky();cam=new THREE.PerspectiveCamera(60,c.clientWidth/c.clientHeight,1,3000);
+ scene.add(new THREE.HemisphereLight(0xffffff,0x445544,1));const d=new THREE.DirectionalLight(0xffffff,.5);d.position.set(1,2,1);scene.add(d);
+ add(scene,box(N,10,N),M[1],N/2,-5,N/2);
+ add(scene,box(700,10,700),'#4a3f55',CX+350,-5,350);add(scene,box(700,10,700),'#2b2233',CX+350,115,350);
+ for(const[px,pz,w,d]of[[350,-5,720,10],[350,705,720,10],[-5,350,10,720],[705,350,10,720]])add(scene,box(w,120,d),'#3a2f46',CX+px,55,pz);
+ for(const h of HOLES)for(const[hx,hz]of h){add(scene,new THREE.CylinderGeometry(35,35,2,20),'#000',hx,1,hz);add(scene,new THREE.TorusGeometry(36,4,8,24),'#ffcf4d',hx,3,hz).rotation.x=Math.PI/2}
+ G.walls.forEach(([a,b,w,h])=>{add(scene,box(w,55,h),a>3000?'#6b5a7d':M[2],a+w/2,27,b+h/2);if(a>3000)return;
+  if(G.mi==0)add(scene,ball(34),'#2f7d3a',a+w/2,80,b+h/2);else add(scene,cone(28,50),G.mi==2?'#ffffff':M[2],a+w/2,80,b+h/2)});
+ G.P.forEach(model);G.dots=[];G.drops=[];G.walk=0;
+ for(const[px,pz,w,d]of[[750,-5,1520,10],[750,1505,1520,10],[-5,750,10,1520],[1505,750,10,1520]])add(scene,box(w,40,d),M[2],px,20,pz);
+ const me=G.me,col=me.mon?MON.find(q=>q.id==S.mon).c:'#8a4f2a';me.g.visible=false;G.yaw=Math.atan2(750-me.x,750-me.y);
+ scene.add(cam);G.hands=[-1,1].map(s=>{const h=new THREE.Group();add(h,box(3.5,3.5,16),col,0,0,0);add(h,ball(3.2),me.mon?col:'#f2c89b',0,0,-9);h.position.set(s*9,-9,-20);h.rotation.y=s*.15;cam.add(h);
+  const st=add(cam,ball(3),'#8e2de2',s*10,-10,-17);st.visible=false;return{h,st}})}
+function splat(p){for(let i=0;i<18;i++){const m=add(scene,ball(1+Math.random()*2.5),'#8e2de2',p.x,25,p.y);G.drops.push({m,vx:(Math.random()-.5)*90,vy:30+Math.random()*80,vz:(Math.random()-.5)*90})}
+ if(p.me){c.style.filter='sepia(1) hue-rotate(220deg) saturate(3)';setTimeout(()=>c.style.filter='',300)}}
+function draw(dt){const{P,me}=G;for(const p of P){p.g.position.set(p.x,p.held?12:0,p.y);if(p.x!=p.ox||p.y!=p.oy){if(p.ox!=null){p.g.rotation.y=Math.atan2(p.x-p.ox,p.y-p.oy);p.step=(p.step||0)+dt*14}p.ox=p.x;p.oy=p.y}
+  if(!p.mon){p.am.forEach((a,i)=>{a.visible=i<p.arms;a.rotation.x=Math.sin((p.step||0)+i*3.14)*.9;p.st[i].visible=i>=p.arms});p.hm.visible=!!p.head}}
+ for(const d of G.drops){if(d.m.position.y<=1)continue;d.vy-=200*dt;d.m.position.x+=d.vx*dt;d.m.position.z+=d.vz*dt;d.m.position.y+=d.vy*dt;if(d.m.position.y<=1){d.m.position.y=1;d.m.scale.set(2,.15,2)}}
+ G.dots.forEach(d=>scene.remove(d));G.dots=[];
+ for(const p of P){const tr=TR.find(t=>t.id===p.trail);if(!tr||p.mon||p.gone)continue;const l=p.tr[p.tr.length-1];if(!l||Math.hypot(p.x-l[0],p.y-l[1])>9){p.tr.push([p.x,p.y]);if(p.tr.length>14)p.tr.shift()}
+  p.tm=p.tm||mat(tr.c);p.tr.slice(0,-2).forEach((q,i)=>{const d=new THREE.Mesh(DG,p.tm);d.position.set(q[0],3,q[1]);d.scale.setScalar(.3+i/14);scene.add(d);G.dots.push(d)})}
+ G.hands.forEach((o,i)=>{const has=me.mon||i<me.arms,w=Math.sin(G.walk+i*3.14);o.h.visible=has;o.st.visible=!has;o.h.position.z=-20+w*5;o.h.position.y=-9+w*2-(G.grab&&G.grab.m==me?-3:0)});
+ const g=G.grab;if(g&&g.p==me)G.yaw=Math.atan2(g.m.x-me.x,g.m.y-me.y);
+ const h=me.mon?45:38;cam.position.set(me.x,h,me.y);cam.lookAt(me.x+Math.sin(G.yaw),h,me.y+Math.cos(G.yaw));ren.render(scene,cam)}
+function start(mi,mon,r,my){view='';$('ui').style.display='none';$('game').style.display='block';
+ const walls=[];const L=[[[150,150,120,60],[600,200,70,200],[250,500,220,60],[600,650,160,70],[120,680,80,120]],[[200,0,60,330],[450,250,300,60],[150,550,300,60],[640,500,60,300]],[[180,180,100,100],[620,180,100,100],[400,400,100,100],[180,620,100,100],[620,620,100,100]],[[100,300,280,50],[520,300,280,50],[420,80,60,150],[420,600,60,200]]][mi];walls.push(...L.map(w=>w.map(v=>v*1.65)),...[[150,150],[450,150],[300,330],[150,500],[500,480]].map(([a,b])=>[CX+a,b,70,70]));
+ const P=[],ids=r?[r.mon,...r.ids.filter(i=>i!==r.mon).slice(0,7)]:[0,1,2,3,4];
+ ids.forEach((id,i)=>P.push({id,mon:i==0,me:r?id===my:false,x:i?1300-i*100:750,y:i?1430:80,arms:2,head:1,tp:0,safe:0,held:0,tr:[],acc:ACC[R(ACC.length)].id,trail:TR[R(TR.length)].id,skin:'Жуть'}));
+ const me=r?P.find(p=>p.me):mon?P[0]:P[1];me.me=true;me.acc=S.acc;me.trail=S.trail;me.skin=S.mon;
+ if(r){const h=room.peers();P.forEach(p=>{const q=(h.find(z=>z.peer===p.id)||{}).presence;if(q&&!p.me){p.acc=q.acc;p.trail=q.trail;p.skin=q.skin}})}
+ G={mi,P,me,walls,t:r||mon?120:60,last:performance.now(),grab:null,cd:0,botT:0,net:!!r,rn:r?r.n:0,dmg:{}};world();buttons();requestAnimationFrame(loop)}
+function buttons(){const a=$('acts');a.innerHTML='';const tap=(t,f,cls)=>{const b=btn(t,null,cls);b.onpointerdown=e=>{e.preventDefault();f()};return b};const g=G.grab;
+ if(G.me.mon){if(g&&g.m==G.me){a.append(tap('💜 Руку',()=>freeze('arm')),tap('💜 Голову',()=>freeze('head')),tap('Отпустить',release))}}
+ a.append(tap('Небо',()=>{sky();setSky()}));a.append(btn('Выйти',()=>{G=null;room?leave():menu()}))}
+function lunge(m,pick){if(G.grab||m.cd&&G.t>m.cd)return;let best,d=130;for(const p of pick?[pick]:G.P)if(!p.mon&&p.head&&p.safe<=0){const k=Math.hypot(p.x-m.x,p.y-m.y);if(k<d){d=k;best=p}}
+ m.cd=G.t-.5;if(best){G.grab={m,p:best};best.held=1;G.botT=.8;buttons()}else if(m.me){G.msg=G.t-1.5}}
+function freeze(w){const g=G.grab;if(!g)return;if(w=='head'){g.p.head=0;note(g);splat(g.p);release()}else if(g.p.arms){g.p.arms--;note(g);splat(g.p)}}
+function note(g){if(G.net)G.dmg={...G.dmg,[g.p.id]:[2-g.p.arms,g.p.head?0:1]}}
+function release(){const g=G.grab;if(!g)return;g.p.held=0;g.p.safe=2.5;if(G.walls.some(w=>g.p.x>w[0]-15&&g.p.x<w[0]+w[2]+15&&g.p.y>w[1]-15&&g.p.y<w[1]+w[3]+15)){g.p.x=g.m.x;g.p.y=g.m.y}g.m.cd=G.t-.5;G.grab=null;buttons()}
+function move(p,dx,dy,s){for(const[ax,v]of[['x',dx*s],['y',dy*s]]){const o=p[ax];const l=lim(p.x),k=ax=='x'?0:2;p[ax]=Math.max(l[k],Math.min(l[k+1],o+v));if(G.walls.some(w=>p.x>w[0]-15&&p.x<w[0]+w[2]+15&&p.y>w[1]-15&&p.y<w[1]+w[3]+15)){p[ax]=o;p.hit=1}}}
+function loop(now){if(!G)return;const dt=Math.min(.05,(now-G.last)/1000);G.last=now;G.t-=dt;const{P,me}=G,m=P[0],mk=P.slice(1);
+ if(G.net){netSync();if(m.gone)G.t=0}for(const p of P){p.safe-=dt;if(p.held||!p.head)continue;let dx=0,dy=0;
+  if(p.me){if(stick){const r=(stick.x-stick.sx)/40,v=-(stick.y-stick.sy)/40,sn=Math.sin(G.yaw),cs=Math.cos(G.yaw);dx=sn*v-cs*r;dy=cs*v+sn*r;if(r||v)G.walk+=dt*12}}
+  else if(G.net)continue;
+  else{[dx,dy]=bot(p,dt,m,mk);if(p.mon&&mk.some(q=>q.head&&q.safe<=0&&Math.hypot(q.x-p.x,q.y-p.y)<130))lunge(p)}
+  let l=Math.hypot(dx,dy);if(l>1||(!p.me&&l)){dx/=l;dy/=l}
+  const sp=p.mon?(p.me?230:150):p.arms==2?170:p.arms==1?105:0;move(p,dx,dy,sp*dt);p.tp-=dt;hole(p);
+  }
+ const g=G.grab;if(g){const an=g.m.me?G.yaw:Math.atan2(750-g.m.x,750-g.m.y);g.p.x=g.m.x+Math.sin(an)*45;g.p.y=g.m.y+Math.cos(an)*45;if(!g.m.me&&(G.botT-=dt)<0){G.botT=.8;if(g.p.arms&&Math.random()<.6)freeze('arm');else Math.random()<.4?freeze('head'):release()}}
+ draw(dt);
+ const alive=mk.filter(p=>p.head).length;$('hud').textContent=(G.msg&&G.t>G.msg?'Подойди ближе! ':'')+`⏱ ${Math.ceil(G.t)}  🐵 ${alive}`+(me.mon?'':me.head?`  рук: ${me.arms}`:'  ты выбыл');
+ if(G.t<=0||!alive){const win=me.mon?!alive:!!me.head,n=win?100:20;S.coins+=n;save();G=null;stick=null;if(room){room.presence({grab:null});wait((win?'Победа!':'Раунд окончен.')+' +'+n+' 🍌')}else menu((win?'Победа!':'В этот раз не вышло.')+' +'+n+' 🍌')}else requestAnimationFrame(loop)}
+let look=null;
+c.onpointerdown=e=>{const t={id:e.pointerId,sx:e.clientX,sy:e.clientY,x:e.clientX,y:e.clientY};if(e.clientX<innerWidth/2&&!stick)stick=t;else look=t;c.setPointerCapture(e.pointerId)};
+c.onpointermove=e=>{if(stick&&stick.id==e.pointerId){stick.x=e.clientX;stick.y=e.clientY}if(look&&look.id==e.pointerId&&G){G.yaw-=(e.clientX-look.x)*.008;look.x=e.clientX}};
+c.onpointercancel=e=>{stick=look=null};
+c.onpointerup=e=>{const t=[stick,look].find(q=>q&&q.id==e.pointerId);if(G&&G.me.mon&&t&&Math.hypot(e.clientX-t.sx,e.clientY-t.sy)<15){const box=c.getBoundingClientRect();let hit,best=90;
+ for(const p of G.P){if(p.mon||!p.head)continue;const v=new THREE.Vector3(p.x,25,p.y).project(cam);if(v.z>1)continue;const d=Math.hypot(box.left+(v.x+1)/2*box.width-e.clientX,box.top+(1-v.y)/2*box.height-e.clientY);if(d<best){best=d;hit=p}}
+ if(hit)lunge(G.me,hit)}
+if(stick&&stick.id==e.pointerId)stick=null;if(look&&look.id==e.pointerId)look=null};
+menu();
+</script></body></html>
